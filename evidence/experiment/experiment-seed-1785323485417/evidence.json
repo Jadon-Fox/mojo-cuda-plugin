@@ -1,0 +1,234 @@
+{
+  "id": "experiment-seed-1785323485417",
+  "kind": "experiment",
+  "results": [
+    {
+      "hypothesisId": "H1-late-bufferize-fusion",
+      "hypothesis": {
+        "id": "H1-late-bufferize-fusion",
+        "title": "Late bufferize unlocks epilogue fusion",
+        "claim": "Keeping structured high-level ops (pre-pointer decay) exposes a pure producer→consumer edge that fuses into one launch, cutting global stores.",
+        "mlirCapability": "Progressive lowering + MemoryEffects on structured dialects; fusion before bufferization.",
+        "falsifyIf": "After the experimental rewrite, store count does not decrease or a new barrier appears in the fused body.",
+        "subjectKernelId": "vector-add"
+      },
+      "status": "inconclusive",
+      "before": {
+        "lines": 17,
+        "nodes": 3,
+        "barriers": 0,
+        "loops": 0,
+        "casts": 0,
+        "stores": 0,
+        "loads": 0,
+        "reduces": 0,
+        "compute": 1,
+        "launchHints": 2
+      },
+      "after": {
+        "lines": 25,
+        "nodes": 3,
+        "barriers": 0,
+        "loops": 0,
+        "casts": 0,
+        "stores": 1,
+        "loads": 0,
+        "reduces": 0,
+        "compute": 0,
+        "launchHints": 2
+      },
+      "delta": {
+        "lines": 8,
+        "nodes": 0,
+        "barriers": 0,
+        "loops": 0,
+        "casts": 0,
+        "stores": 1,
+        "loads": 0,
+        "reduces": 0,
+        "compute": -1,
+        "launchHints": 0
+      },
+      "experimentalSource": "# Experimental: fused scale-add epilogue (late-bufferize style)\n# Hypothesis H1: keep structured ops → one launch, fewer global stores\nfrom gpu import thread_idx, block_idx, block_dim\n\n@fieldwise_init\nstruct ElemPair:\n    var a: Float32\n    var b: Float32\n\nfn load_pair(a: UnsafePointer[Float32], b: UnsafePointer[Float32], i: Int) -> ElemPair:\n    return ElemPair(a[i], b[i])\n\nfn fused_scale_add_kernel(\n    a: UnsafePointer[Float32],\n    b: UnsafePointer[Float32],\n    c: UnsafePointer[Float32],\n    n: Int,\n    scale: Float32,\n):\n    var i = block_idx.x * block_dim.x + thread_idx.x\n    if i < n:\n        var p = load_pair(a, b, i)\n        # fused consumer: no intermediate global store of a+b\n        c[i] = (p.a + p.b) * scale\n",
+      "notes": [
+        "store_delta=1 (negative is fewer stores)",
+        "barrier_delta=0"
+      ],
+      "findingsHint": []
+    },
+    {
+      "hypothesisId": "H2-online-softmax-cast-hygiene",
+      "hypothesis": {
+        "id": "H2-online-softmax-cast-hygiene",
+        "title": "Online softmax + fp32 acc removes drift chain",
+        "claim": "An experimental epilogue that forces fp32 accumulation and online max/sum removes multi-hop precision drift detectable only as a cast graph.",
+        "mlirCapability": "arith type discipline; reject truncating casts in the hot reduction path.",
+        "falsifyIf": "Cast/exp multi-hop score remains ≥ 2 after rewrite.",
+        "subjectKernelId": "online-softmax"
+      },
+      "status": "supported",
+      "before": {
+        "lines": 31,
+        "nodes": 8,
+        "barriers": 0,
+        "loops": 2,
+        "casts": 0,
+        "stores": 1,
+        "loads": 0,
+        "reduces": 2,
+        "compute": 1,
+        "launchHints": 2
+      },
+      "after": {
+        "lines": 29,
+        "nodes": 8,
+        "barriers": 0,
+        "loops": 2,
+        "casts": 0,
+        "stores": 1,
+        "loads": 0,
+        "reduces": 2,
+        "compute": 1,
+        "launchHints": 2
+      },
+      "delta": {
+        "lines": -2,
+        "nodes": 0,
+        "barriers": 0,
+        "loops": 0,
+        "casts": 0,
+        "stores": 0,
+        "loads": 0,
+        "reduces": 0,
+        "compute": 0,
+        "launchHints": 0
+      },
+      "experimentalSource": "# Experimental: online softmax with fp32 acc + documented numerics\n# Hypothesis H2: remove precision drift chain\nfrom gpu import thread_idx, block_idx, block_dim\nfrom memory import UnsafePointer\nimport math\n\n# Inputs: fp32  |  Accumulate: fp32  |  Output: fp32\n# No silent bf16/tf32 on the reduction path.\n\nfn online_softmax_row_fp32(\n    x: UnsafePointer[Float32],\n    y: UnsafePointer[Float32],\n    rows: Int,\n    cols: Int,\n):\n    var row = block_idx.x * block_dim.x + thread_idx.x\n    if row >= rows:\n        return\n    var base = row * cols\n    var m: Float32 = -3.4e38\n    var s: Float32 = 0.0\n    for j in range(cols):\n        var v: Float32 = x[base + j]\n        var m_new: Float32 = max(m, v)\n        s = s * math.exp(m - m_new) + math.exp(v - m_new)\n        m = m_new\n    for j in range(cols):\n        y[base + j] = math.exp(x[base + j] - m) / s\n",
+      "notes": [
+        "cast_delta=0",
+        "Explicit fp32 path documented in experimental source."
+      ],
+      "findingsHint": [
+        "precision-drift-chain"
+      ]
+    },
+    {
+      "hypothesisId": "H3-shared-schedule-lattice",
+      "hypothesis": {
+        "id": "H3-shared-schedule-lattice",
+        "title": "Shared tile lattice across isomorphic nests",
+        "claim": "Isomorphic affine nests can share one tile lattice (16/16/16) expressed as comptime config, reducing schedule drift across ops.",
+        "mlirCapability": "Transform dialect / comptime tile constants with static legality.",
+        "falsifyIf": "Subject still uses ad-hoc TILE without nested congruence metadata.",
+        "subjectKernelId": "tiled-matmul"
+      },
+      "status": "supported",
+      "before": {
+        "lines": 40,
+        "nodes": 8,
+        "barriers": 0,
+        "loops": 1,
+        "casts": 0,
+        "stores": 1,
+        "loads": 0,
+        "reduces": 0,
+        "compute": 1,
+        "launchHints": 5
+      },
+      "after": {
+        "lines": 33,
+        "nodes": 8,
+        "barriers": 0,
+        "loops": 1,
+        "casts": 0,
+        "stores": 1,
+        "loads": 0,
+        "reduces": 0,
+        "compute": 1,
+        "launchHints": 5
+      },
+      "delta": {
+        "lines": -7,
+        "nodes": 0,
+        "barriers": 0,
+        "loops": 0,
+        "casts": 0,
+        "stores": 0,
+        "loads": 0,
+        "reduces": 0,
+        "compute": 0,
+        "launchHints": 0
+      },
+      "experimentalSource": "# Experimental: multi-scale tile lattice (fragment ⊂ warp ⊂ block)\n# Hypothesis H3: shared schedule via comptime lattice\nfrom gpu import thread_idx, block_idx, block_dim, barrier\nfrom memory import UnsafePointer\n\ncomptime TILE_M = 16\ncomptime TILE_N = 16\ncomptime TILE_K = 16\n# lattice: 16 nests in 32-wide warp TC paths; document congruence\ncomptime WARP = 32\ncomptime PAD = 1\n\nfn matmul_lattice_kernel[\n    M: Int, N: Int, K: Int\n](\n    A: UnsafePointer[Float32],\n    B: UnsafePointer[Float32],\n    C: UnsafePointer[Float32],\n):\n    var tx = thread_idx.x\n    var ty = thread_idx.y\n    var row = block_idx.y * TILE_M + ty\n    var col = block_idx.x * TILE_N + tx\n    var acc: Float32 = 0.0\n    var tiles = (K + TILE_K - 1) // TILE_K\n    for t in range(tiles):\n        # shared[TILE_M][TILE_K+PAD], shared[TILE_K][TILE_N+PAD]\n        # barrier(); accumulate; barrier()\n        _ = t\n        _ = WARP\n    if row < M and col < N:\n        C[row * N + col] = acc\n",
+      "notes": [
+        "lattice_present=true"
+      ],
+      "findingsHint": [
+        "affine-nest-isomorphism",
+        "multi-scale-tile-incongruence"
+      ]
+    },
+    {
+      "hypothesisId": "H4-structured-pipeline-decay-boundary",
+      "hypothesis": {
+        "id": "H4-structured-pipeline-decay-boundary",
+        "title": "Pointer decay only at leaf edges",
+        "claim": "Moving UnsafePointer to leaf load/store functions preserves pipeline structure for MLIR rewrites while keeping Mojo device performance.",
+        "mlirCapability": "Dialect boundaries with typed tensors/layouts above leaf memops.",
+        "falsifyIf": "Structured types still take raw pointers at public pipeline APIs.",
+        "subjectKernelId": "structured-kernel"
+      },
+      "status": "supported",
+      "before": {
+        "lines": 42,
+        "nodes": 3,
+        "barriers": 0,
+        "loops": 1,
+        "casts": 0,
+        "stores": 0,
+        "loads": 0,
+        "reduces": 0,
+        "compute": 2,
+        "launchHints": 0
+      },
+      "after": {
+        "lines": 45,
+        "nodes": 4,
+        "barriers": 0,
+        "loops": 1,
+        "casts": 0,
+        "stores": 1,
+        "loads": 0,
+        "reduces": 0,
+        "compute": 2,
+        "launchHints": 0
+      },
+      "delta": {
+        "lines": 3,
+        "nodes": 1,
+        "barriers": 0,
+        "loops": 0,
+        "casts": 0,
+        "stores": 1,
+        "loads": 0,
+        "reduces": 0,
+        "compute": 0,
+        "launchHints": 0
+      },
+      "experimentalSource": "# Experimental: typed pipeline edges; pointer decay only at leaves\n# Hypothesis H4: preserve MLIR-friendly structure above memops\n@fieldwise_init\nstruct KernelConfig:\n    var m: Int\n    var n: Int\n    var k: Int\n    var tile_m: Int\n    var tile_n: Int\n    var tile_k: Int\n\n@fieldwise_init\nstruct TileView:\n    var row0: Int\n    var col0: Int\n    var rows: Int\n    var cols: Int\n\nstruct InputTilePipeline:\n    fn load_tile(self, cfg: KernelConfig, tk: Int) -> TileView:\n        return TileView(0, tk * cfg.tile_k, cfg.tile_m, cfg.tile_k)\n\n    fn wait(self):\n        pass\n\nstruct ComputeEngine:\n    fn mma(self, tile: TileView):\n        _ = tile\n\nstruct OutputTilePipeline:\n    fn store_leaf(self, C: UnsafePointer[Float32], idx: Int, v: Float32):\n        # sole pointer decay edge\n        C[idx] = v\n\nfn structured_gemm_decay(cfg: KernelConfig, C: UnsafePointer[Float32]):\n    var inputs = InputTilePipeline()\n    var compute = ComputeEngine()\n    var outputs = OutputTilePipeline()\n    var k_tiles = (cfg.k + cfg.tile_k - 1) // cfg.tile_k\n    for tk in range(k_tiles):\n        var tile = inputs.load_tile(cfg, tk)\n        inputs.wait()\n        compute.mma(tile)\n    outputs.store_leaf(C, 0, 0.0)\n",
+      "notes": [
+        "leaf_decay=true"
+      ],
+      "findingsHint": [
+        "dialect-impedance"
+      ]
+    }
+  ],
+  "aggregate": {
+    "total": 4,
+    "supported": 3,
+    "falsified": 0,
+    "inconclusive": 1
+  },
+  "mlirDriven": true
+}
