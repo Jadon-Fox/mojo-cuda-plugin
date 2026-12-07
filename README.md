@@ -21,7 +21,7 @@ Grok Build **specialty unit**: Mojo + CUDA + MLIR coding profile **v3**
 ## Install (local path)
 
 ```bash
-grok plugin install /home/jfox/src/mojo-cuda-plugin --trust
+grok plugin install /home/workspace/fractal-deployment/mojo-cuda-plugin --trust
 ```
 
 Reload plugins in-session (`r` on Plugins tab) or start a new session.
@@ -41,7 +41,7 @@ thread ids — not vector-add. CUDA twin: `launch_rms_norm_batch` in orch
 On the GPU host (40-Runtime-Deps / Ampere 3060):
 
 ```bash
-cd /home/workspace/training_orchestrator
+cd /home/workspace/fractal-deployment/training_orchestrator
 bash mojo-kernels/scripts/smoke_max_gpu_rms.sh
 ```
 

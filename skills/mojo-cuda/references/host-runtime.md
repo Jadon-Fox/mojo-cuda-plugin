@@ -8,8 +8,8 @@ Not required for the portable profile. Use when this machine matches.
 |-------|--------|
 | GPU | RTX **3060** · **sm_86** · 12 GiB |
 | Runtime | LXD `40-Runtime-Deps` · pixi modular / Mojo **1.0** / MAX **26.5** |
-| MODULAR_HOME | `/root/.pixi/envs/modular/share/max` (do not mix hall b2 std with 1.0 compiler) |
-| Product kernels | `/home/workspace/training_orchestrator/mojo-kernels/` |
+| MODULAR_HOME | `/opt/generations/workshop-generation` (do not mix hall b2 std with 1.0 compiler) |
+| Product kernels | `/home/workspace/fractal-deployment/training_orchestrator/mojo-kernels/` |
 | GPU pilot | `mojo/rms_norm_max_gpu.mojo` · `scripts/smoke_max_gpu_rms.sh` |
 | Shared CUDA ABI | `…/artifacts/build_20260719/lib/*.so` |
 | ENTRY_C SSOT | `model_step_real` (weights / full step) |

@@ -4,7 +4,7 @@
   "category": "development",
   "source": {
     "source": "local",
-    "path": "/home/jfox/src/mojo-cuda-plugin"
+    "path": "/home/workspace/fractal-deployment/mojo-cuda-plugin"
   },
   "homepage": "https://github.com/Jadon-Fox/mojo-cuda-plugin",
   "keywords": [
