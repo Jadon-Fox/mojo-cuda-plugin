@@ -1,8 +1,8 @@
 # Ampere sm_86 — Mojo 1.0 / MAX 26.5 import migration
 
-**Stamp:** 2026-08-11  
-**Target:** RTX 3060 · sm_86 · product path  
-**Pairs with:** Mojo+CUDA Specialist **v3** · Ampere methodology  
+**Stamp:** 2026-08-11 (updated 2026-12-07)  
+**Target:** `Ms-2080` LXD `40-Runtime-Deps` (`RTX 3060` · `sm_86` · `12 GiB` VRAM)  
+**Pairs with:** Mojo+CUDA Specialist **v3** · [`host-runtime.md`](host-runtime.md) (`dl380-gen10` `sm_75` notes)  
 
 ---
 
@@ -16,18 +16,19 @@
 | `std.gpu.sync` | `max.gpu.sync` |
 | `std.algorithm` (accel) | `max.algorithm` |
 | `std.benchmark` multicontext | `max.benchmark` |
-| layout as pure stdlib | layout **bundled with MAX** |
-| `LayoutTensor.get_immutable()` | `LayoutTensor.as_imm()` (deprecated old name) |
+| layout as pure stdlib | `layout` **bundled with MAX** (`TileTensor`, `LayoutTensor`) |
+| `LayoutTensor.get_immutable()` | `LayoutTensor.as_imm()` |
 
-Doc snippets may lag — **changelog is authority for new kernels**.
+Doc snippets may lag — **changelog + installed package in `40-Runtime-Deps` is authority for new kernels**.
 
 ---
 
-## Type / safety migration
+## Type / safety migration (Mojo 1.0)
 
 ```text
-DevicePassable:   Int32 / UInt32 / Float32 / SIMD[...]   — NOT platform Int/UInt
-Pointers:         Pointer  +  unsafe_load / unsafe_store
+Functions:        def only (fn is deprecated / parse error in Mojo 1.0+)
+DevicePassable:   Int32 / UInt32 / Float32 / SIMD[...] / TileTensor — NOT platform Int/UInt
+Pointers:         Pointer + unsafe_load / unsafe_store
 Origins:          no silent UnsafeAnyOrigin widen
 Decls:            var required
 Metaprogram:      comptime / comptime if / comptime for
@@ -40,41 +41,38 @@ Negative index:   forbidden on collections
 
 ---
 
-## Product sm_86 checklist
+## Product `sm_86` (`Ms-2080`) checklist
 
 ```text
-[ ] mojo build --target-accelerator=sm_86  (or orch build wrapper)
-[ ] No TMA / WGMMA / sm_90-only
-[ ] Shared tile ≤ L1/shm budget after occupancy
+[ ] mojo build --target-accelerator=sm_86 (inside 40-Runtime-Deps)
+[ ] No TMA / WGMMA / sm_90-only intrinsics
+[ ] Shared tile <= L1/shm budget after occupancy
 [ ] TF32 policy: wall vs science explicit
-[ ] CUDA twin golden named
+[ ] CUDA twin golden named in /home/workspace/fractal-deployment/training_orchestrator
 [ ] ONE_PRODUCT A+B
-[ ] review_id / experiment_id if structural
+[ ] Lake evidence path (/home/workspace/lakes/<run_id>/evidence/) recorded if structural
 ```
 
 ---
 
-## Minimal host pattern (illustrative)
+## Minimal host pattern (illustrative Mojo 1.0)
 
 ```mojo
-# Illustrative only — verify against installed max.gpu API on host
 from max.gpu.host import DeviceContext
-# from max.gpu.id import block_dim, block_idx, thread_idx  # if re-exported here
-# from layout import Layout, LayoutTensor
+from std.gpu import block_dim, block_idx, thread_idx
+from layout import TileTensor, row_major
 
-fn kernel_example(...):
+def kernel_example(ptr: Pointer[Float32, ...], n: Int32):
     ...
 
-def main():
+def main() raises:
     var ctx = DeviceContext()
-    # enqueue / load_function with fixed-width params
+    # enqueue_function with fixed-width DevicePassable params
     ...
 ```
-
-Prefer MAX custom-op / DeviceContext patterns used in Modular examples after 1.0 rehome.
 
 ---
 
 ## Non-claims
 
-Migration doc ≠ live kernel ship · ≠ training_verified · ≠ measured_viability · ≠ Unsloth-beat.
+Migration doc ≠ live kernel ship · ≠ `training_verified` · ≠ `measured_viability` · ≠ Unsloth-beat.

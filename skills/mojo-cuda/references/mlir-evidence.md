@@ -3,44 +3,48 @@
 ## Why disk evidence
 
 Structural GPU opts fail silently when justified by intuition. This profile requires
-durable artifacts so agents and humans can audit:
+durable artifacts in the workspace evidence lake (`/home/workspace/lakes/`) — **never** inside product Git repositories (`WORKSPACE_JURISDICTION.md`) — so agents and humans can audit:
 
 - which AI-visible patterns fired
 - which hypothesis was tested
-- before/after IR metrics
+- before/after IR and hardware telemetry metrics
 - experimental source that claimed support
 
-## Paths
+## Canonical Lake Paths (`WORKSPACE_JURISDICTION.md`)
 
+```text
+/home/workspace/lakes/<run_id>/evidence/
+  INDEX.jsonl
+  review/<id>/evidence.json
+  review/<id>/REPORT.md
+  experiment/<id>/evidence.json
+  experiment/<id>/REPORT.md
+  experiment/<id>/impl/<hypothesis>.mojo.txt
 ```
-evidence/INDEX.jsonl
-evidence/review/<id>/evidence.json
-evidence/review/<id>/REPORT.md
-evidence/experiment/<id>/evidence.json
-evidence/experiment/<id>/REPORT.md
-evidence/experiment/<id>/impl/<hypothesis>.mojo.txt
-```
+
+Leave a lightweight pointer to the `/home/workspace/lakes/<run_id>/evidence/<id>` path in your PR description or durable report rather than committing run dumps into `/home/workspace/fractal-deployment/<repo>/`.
 
 ## Review payload (minimum)
 
 - `findings[]`: patternId, severity, score, humanBlindSpot, mlirAngle, recommendation
 - `irs[]`: lightweight node/edge metrics per source
-- `summary`: total / critical / watch / avgScore
+- `substrate`: `Ms-2080` (`40-Runtime-Deps`, `sm_86`) or `dl380-gen10` (`sm_75`, NUMA Node 1, `PL<=215W`, `0` VNNI)
+- `summary`: total / critical / watch
 
 ## Experiment payload (minimum)
 
-- hypothesis: claim, mlirCapability, falsifyIf
-- before/after metrics + delta
-- status: supported | falsified | inconclusive
-- experimentalSource
+- `hypothesis`: claim, mlirCapability, falsifyIf
+- `before` / `after` metrics + delta
+- `status`: `supported | falsified | inconclusive`
+- `experimentalSource`
 
 ## Decision rule
 
 | Status | Action |
 | --- | --- |
-| supported | May merge; cite experiment id + residual risks |
-| falsified | Do not merge; document counter-evidence |
-| inconclusive | Need better metric or larger experiment |
+| `supported` | May merge; cite lake experiment path + residual risks |
+| `falsified` | Do not merge; document counter-evidence in lake |
+| `inconclusive` | Need better metric or larger experiment |
 
 ## MLIR capabilities commonly under test
 
