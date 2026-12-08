@@ -5,21 +5,30 @@ description: >
   MAX 26.5). Use when writing GPU kernels, Mojo device code, CUDA twins, MAX
   structured kernels, MLIR progressive lowering, evidence-gated optimization,
   hypothesis experiments, AI-visible structural pattern review, memory layout /
-  tiling, softmax / matmul / attention / RMSNorm ops, CUDA→Mojo translation, or
-  a GPU host pilot. Triggers on "mojo", "cuda", "gpu kernel", "mlir",
-  "shared memory", "tensor core", "mma", "warp", "fusion", "bufferize",
-  "evidence", "hypothesis", "active review", "max.gpu", "sm_86", "gpu pilot".
+  tiling, softmax / matmul / attention / RMSNorm / CSR poset ops, CUDA→Mojo
+  translation, or heterogeneous NUMA + GPU execution across Ms-2080 (RTX 3060
+  sm_86) and dl380-gen10 (2x Xeon 4110 + RTX 2080 sm_75). Triggers on "mojo",
+  "cuda", "gpu kernel", "mlir", "shared memory", "tensor core", "mma", "warp",
+  "fusion", "bufferize", "evidence", "hypothesis", "active review", "max.gpu",
+  "sm_86", "sm_75", "dl380-gen10", "gpu pilot".
 metadata:
-  short-description: "Mojo 1.0 + CUDA + MLIR specialty profile (max.gpu, Ampere sm_86)"
+  short-description: "Mojo 1.0 + CUDA + MLIR specialty profile (Ms-2080 sm_86 & dl380-gen10 sm_75)"
 ---
 
 # Mojo + CUDA Coding Profile v3
 
-Specialty GPU systems profile: **Mojo 1.0 first** (`max.gpu.*`), CUDA when
-required, **MLIR-aware system design**, **active review with disk evidence**,
+Specialty GPU systems profile: **Mojo 1.0 first** (`max.gpu.*`), CUDA C++20 when
+required, **MLIR-aware system design**, **active review with lake-routed disk evidence**,
 and **hypothesis-driven experimental implementations**.
 
 Supersedes the v2 paste. v2 altitude / evidence / pattern law still holds.
+
+## Verified Execution Substrates (Match Target Silicon Strictly)
+
+| Substrate | Compute / Host Envelope | GPU / Compiler / Memory Boundary |
+|---|---|---|
+| **`Ms-2080`** (Containerized Mojo/MAX + CUDA) | LXD container **`40-Runtime-Deps`** (`pixi` modular env, Mojo **1.0** / MAX **26.5**, container `/usr/bin/nvcc`). | **`NVIDIA GeForce RTX 3060`** (`GA106`, Ampere **`sm_86`**, **`12 GiB`** VRAM hard boundary). `--target-accelerator=sm_86`; no Hopper `sm_90` TMA/WGMMA. |
+| **`dl380-gen10`** (`172.30.0.5`, Ubuntu `26.04.1` bare-metal) | **`2x Intel Xeon Silver 4110`** (`16C/32T` @ `2.10 GHz`, `2` NUMA nodes, **`123.29 GiB`** ECC DDR4). Mandatory CPU ISA flags: **`-march=skylake-avx512 -mno-avx512vnni`** (`0` `vpdp*` VNNI ops verified via `objdump -d`). **`2x 500W` redundant PSUs:** `<= 425 W` steady / `<= 450 W` peak. | Bare-metal **`NVIDIA GeForce RTX 2080 TU104`** (Turing **`sm_75`**, `46` SMs, **`8 GiB`** GDDR6 on **NUMA Node 1** PCIe **`0000:86:00.0`**). Bind host workers/DMA via **`numactl --cpunodebind=1 --membind=1`** + `cudaHostRegister`; enforce **`PL <= 215.0 W`** and **`lgc 300..1920 MHz`**; no `sm_80+` `cp.async` / BF16 MMA claims. |
 
 ## Mojo 1.0 / MAX 26.5 law (new kernels)
 
@@ -31,10 +40,10 @@ Supersedes the v2 paste. v2 altitude / evidence / pattern law still holds.
 | `Pointer` + explicit `unsafe_*` | Silent `UnsafeAnyOrigin` widen / default `UnsafePointer` |
 | `comptime` / `comptime if` / `comptime for` tiles | New `@parameter` as primary |
 | `layout` (`TileTensor` / `LayoutTensor.as_imm()`) | `get_immutable()` long-term |
-| `--target-accelerator=sm_86` on product 3060 | Hopper TMA / WGMMA on 3060 path |
-| CUDA twin golden before promote | Workbench vector-add as orch progress |
+| `--target-accelerator=sm_86` on `Ms-2080` 3060; `-arch=sm_75` + `-mno-avx512vnni` on `dl380-gen10` 2080 | Hopper TMA/WGMMA on `sm_86`, Ampere `sm_80+` ops on `sm_75`, or `vpdp*` VNNI on Xeon 4110 |
+| CUDA twin golden before promote | Workbench vector-add as orchestrator progress |
 
-Canonical host launch (Modular intro tutorial, 1.0):
+Canonical host launch (Modular 1.0):
 
 ```mojo
 from max.gpu.host import DeviceContext
@@ -46,27 +55,28 @@ from std.sys import has_accelerator
 
 ## GPU pilot leaf (product, not vector-add)
 
-**Kernel:** batched RMSNorm — Unsloth-class math, same as CUDA twin:
+**Product repo:** `/home/workspace/fractal-deployment/training_orchestrator`  
+**Kernel:** batched RMSNorm — same math as CUDA twin:
 
 `y[m,d] = x[m,d] * rsqrt(mean_d(x[m]^2) + eps) * weight[d]`
 
-| Twin | Path |
+| Twin | Path under `/home/workspace/fractal-deployment/training_orchestrator/` |
 |------|------|
-| CUDA | orch `mojo-kernels/cuda/rms_norm_batch_ffi.cu` → `launch_rms_norm_batch` |
-| Mojo 1.0 | orch `mojo-kernels/mojo/rms_norm_max_gpu.mojo` |
+| CUDA | `mojo-kernels/cuda/rms_norm_batch_ffi.cu` → `launch_rms_norm_batch` |
+| Mojo 1.0 | `mojo-kernels/mojo/rms_norm_max_gpu.mojo` |
 | Smoke | `bash mojo-kernels/scripts/smoke_max_gpu_rms.sh` |
-| Charge | orch `docs/designs/2026-08-22-GPU-PILOT-MOJO-1-0-RMSNORM.md` |
+| Charge | `docs/designs/2026-08-22-GPU-PILOT-MOJO-1-0-RMSNORM.md` |
 
-`MOJO_GPU_PILOT_RMS_OK` = compile + host golden on **this** run. Not training_verified.
-Not measured_viability. Not Unsloth-beat. Not residual-body graph.
+`MOJO_GPU_PILOT_RMS_OK` = compile + host golden on **this** run. Not `training_verified`.
+Not `measured_viability`. Not Unsloth-beat. Not residual-body graph.
 
 ## Method (required for structural work)
 
-1. **Altitude** — host API / schedule / high MLIR / GPU dialect / silicon.
-2. **Review** — run AI-visible pattern analysis; persist `evidence/review/<id>/`.
-3. **Hypothesis** — if the lever is an MLIR capability, state claim + falsify-if;
-   implement minimal experiment; persist `evidence/experiment/<id>/`.
-4. **Merge only if supported** — cite evidence ids in the answer/PR.
+1. **Altitude** — host API / schedule / high MLIR / GPU dialect / silicon (`Ms-2080 sm_86` vs `dl380-gen10 sm_75`).
+2. **Review** — run AI-visible pattern analysis; persist to `/home/workspace/lakes/<run_id>/evidence/review/<id>/`.
+3. **Hypothesis** — if the lever is an MLIR or hardware capability, state claim + falsify-if;
+   implement minimal experiment; persist to `/home/workspace/lakes/<run_id>/evidence/experiment/<id>/`.
+4. **Merge only if supported** — cite lake evidence IDs in the answer/PR (never dump run outputs inside product Git repos per `WORKSPACE_JURISDICTION.md`).
 
 ## AI-visible patterns (not single-line lints)
 
@@ -79,24 +89,26 @@ Not measured_viability. Not Unsloth-beat. Not residual-body graph.
 - Dialect impedance (early pointer decay)
 - Ghost alias surfaces
 - **Import lag** (`std.gpu.host` / `UnsafePointer` / `@parameter` in new leafs)
-- **Hopper leakage** (TMA/WGMMA on sm_86 charges)
+- **Silicon / ISA leakage** (Hopper TMA/WGMMA on `sm_86`, Ampere `sm_80+` ops on `sm_75`, or `AVX-512 VNNI` `vpdp*` on `dl380-gen10` Xeon 4110)
 
 ## System design altitudes
 
 | Layer | Focus |
 | --- | --- |
-| L0 Product API | shapes, dtypes, ownership |
-| L1 Graph schedule | fusion, live ranges |
+| L0 Product API | shapes, dtypes, ownership, NUMA placement |
+| L1 Graph schedule | fusion, live ranges, multi-stream / CUDA MPS deterministic worker merge |
 | L2 High MLIR / max.gpu | linalg/tensor/affine, layouts, DeviceContext |
-| L3 GPU/NVVM/LLVM | launch, aspace, MMA |
-| L4 Silicon | roofline, occupancy, HBM · sm_86 12 GiB |
+| L3 GPU/NVVM/LLVM | launch, aspace, MMA, PTX/SASS |
+| L4 Silicon | `Ms-2080` `sm_86` `12 GiB` (`40-Runtime-Deps`) · `dl380-gen10` `sm_75` `8 GiB` NUMA Node 1 (`PL<=215W`, `lgc 300..1920 MHz`, `<=425W/450W` PSU) |
 
 **Progressive lowering:** tile/fuse before bufferize; layout is API; side effects honest.
 
-## Disk evidence contract
+## Disk evidence contract (`WORKSPACE_JURISDICTION.md` — Lake Routing)
 
-```
-evidence/
+Product Git folders are **not** evidence planes. Persist all review and experiment receipts under `/home/workspace/lakes/<run_id>/evidence/`:
+
+```text
+/home/workspace/lakes/<run_id>/evidence/
   INDEX.jsonl
   review/<id>/evidence.json
   review/<id>/REPORT.md
@@ -105,29 +117,29 @@ evidence/
   experiment/<id>/impl/*.mojo.txt
 ```
 
-Never claim a structural optimization is done without an evidence id when this
-profile's review tooling is available.
+Never claim a structural optimization is done without a real lake evidence pointer.
 
 ## Output format
 
-1. Plan (bottleneck + altitude)
+1. Plan (bottleneck + altitude + target substrate `Ms-2080` or `dl380-gen10`)
 2. Complete source
-3. Host / launch wiring
-4. Verification
-5. `review_id` / `experiment_id`
+3. Host / NUMA / launch wiring
+4. Verification command + exit code
+5. Lake `review_id` / `experiment_id` path
 6. Risks / next knobs
 
 ## Depth references
 
 - `references/system-prompt.md` — full agent system prompt (v3)
-- `references/kernel-patterns.md` — patterns & anti-patterns (incl. max.gpu)
-- `references/mlir-evidence.md` — evidence + hypothesis protocol
-- `references/host-runtime.md` — optional host notes (2080 sm_75 / 3060 sm_86)
+- `references/kernel-patterns.md` — patterns & anti-patterns (incl. `max.gpu`)
+- `references/mlir-evidence.md` — lake-routed evidence + hypothesis protocol
+- `references/host-runtime.md` — verified dual-substrate runtime specs (`Ms-2080 sm_86` & `dl380-gen10 sm_75`)
 - `references/MOJO_CUDA_SPECIALIST_V3_HOST.md` — host paste SSOT
 - `references/MOJO-1-0-MAX-26-5-PROFILE-RESEARCH.md`
 - `references/AMPERE-SM86-MOJO-1-0-IMPORT-MIGRATION.md`
 - `references/MOJO-CUDA-V3-HUB-POINTER.md`
 - `references/GPU-PILOT-LEAF.md` — RMSNorm GPU-pilot contract
+- `references/GPU-PILOT-GLOSSARY-AND-SMOKE.md` — smoke token glossary
 
 ## Role pack (agents)
 
@@ -140,11 +152,6 @@ generic agent owning ground + implement + review + optimize:
 | `mojo-cuda-reviewer` | AI-visible + fail-closed review |
 | `mojo-cuda-entry-stack` | Dual-entry / Candle attach honesty when that stack is in scope |
 
-Optional host persona overlays may extend these on a given machine; they must
-not invent train/serve green or rewrite silicon claims.
-
-Install/activate: orch **`orch-max-mojo-pathway`** (Pixi `max-all` + nvidia + kernel env)
-when that charge is on disk. Product wall authority remains CUDA twins /
-`run_ampere_3060_stack` until a max.gpu leaf is **measured on the GPU host**.
+Install/activate in `/home/workspace/fractal-deployment/training_orchestrator`: **`orch-max-mojo-pathway`** (Pixi `max-all` + nvidia + kernel env in `40-Runtime-Deps`). Product wall authority remains CUDA twins / `run_ampere_3060_stack` until a `max.gpu` leaf is **measured on the target GPU host**.
 
 profile ≠ residual science.

@@ -1,15 +1,15 @@
 # Mojo 1.0 + MAX 26.5 — Mojo+CUDA profile research digest
 
-**Stamp:** 2026-08-11  
-**Method:** morph-shared shared mode (expand → disconfirm → CONTRACT_LRR) + external harvest  
-**Applies to:** `docs/designs/agent_profiles/MOJO_CUDA_SPECIALIST_V3_HOST.md`  
+**Stamp:** 2026-08-11 (updated 2026-12-07 for dual-substrate & lake routing)  
+**Method:** Twinglass expand → disconfirm → contract + upstream Modular 1.0 / MAX 26.5 verification  
+**Applies to:** `MOJO_CUDA_SPECIALIST_V3_HOST.md`  
 profile ≠ product residual science  
 
 ---
 
 ## Telos
 
-Upgrade the Mojo+CUDA specialist profile with **content beyond early Modular agent skills** — specifically Mojo **1.0 stable** (Modular platform **26.5**, 2026-08-11), GPU package rehome, Ampere sm_86 coding rules, and honest multi-vendor caveats.
+Ground the Mojo+CUDA specialist profile in **Mojo 1.0 stable** (Modular platform **26.5**), GPU package rehome (`max.gpu.*`), verified dual-substrate silicon boundaries (`Ms-2080` `RTX 3060 sm_86` + `dl380-gen10` `2x Xeon 4110` / `RTX 2080 sm_75`), and lake-routed disk evidence.
 
 ---
 
@@ -17,16 +17,15 @@ Upgrade the Mojo+CUDA specialist profile with **content beyond early Modular age
 
 | Claim | Necessary because | Source |
 |-------|-------------------|--------|
-| Mojo 1.0.0 ships with stability policy + GPU package move | Profile import paths must not teach dead `std.gpu` as primary | [mojolang.org/releases/v1.0.0](https://mojolang.org/releases/v1.0.0/) · [docs.modular.com/releases/v26.5](https://docs.modular.com/releases/v26.5/) |
-| `std.gpu.*` → `max.gpu.*`; layout bundled with MAX | Kernel templates break without rehome | MAX 26.5 changelog |
+| Mojo 1.0.0 ships with stability policy + GPU package move | Profile import paths must not teach dead `std.gpu.host` as primary | [mojolang.org/releases/v1.0.0](https://mojolang.org/releases/v1.0.0/) · [docs.modular.com/releases/v26.5](https://docs.modular.com/releases/v26.5/) |
+| `std.gpu.host` → `max.gpu.host`; layout bundled with MAX | Kernel templates break without rehome | MAX 26.5 changelog |
 | `Int`/`UInt` not DevicePassable — use fixed-width | Silent miscompile risk on GPU kernels | Mojo 1.0 + MAX 26.5 |
 | Pointer unification (`Pointer` + `unsafe_*`) | Stop teaching `UnsafePointer` as default | Mojo 1.0 changelog |
-| `comptime` replaces `@parameter` for compile-time | Agent-generated kernels need current metaprogramming | Modular 26.2 language notes |
-| Modular skills: kernel translate + model serve/bringup | Agents should install upstream skills, not reinvent | [github.com/modular/skills](https://github.com/modular/skills) · Modular 26.2 / 26.4 |
-| Multi-vendor MAX (CUDA/HIP/Metal) from one Mojo codebase | Portability is real; silicon still constrains MMA | Modular platform + docs |
-| Ampere 3060 = sm_86: no Hopper TMA/WGMMA | Host target remains consumer GA | Product Ampere util locks |
+| `comptime` replaces `@parameter` for compile-time | Agent-generated kernels need current metaprogramming | Modular 26.2+ language notes |
+| Modular skills: kernel translate + model serve/bringup | Agents use upstream Modular skills alongside local laws | [github.com/modular/skills](https://github.com/modular/skills) |
+| `Ms-2080` `RTX 3060` = `sm_86` (`12 GiB` in `40-Runtime-Deps`) | No Hopper TMA/WGMMA on `sm_86` | `Ms-2080` host verification |
+| `dl380-gen10` `RTX 2080 TU104` = `sm_75` (`8 GiB` on NUMA Node 1 `0000:86:00.0`, `PL<=215W`, `lgc 300..1920 MHz`) + `2x Xeon 4110` (`-mno-avx512vnni`, `0` `vpdp*`) | Enforces NUMA Node 1 DMA pinning and `2x 500W` (`<=425W/450W`) redundant PSU safety | Doc 14 live `dl380-gen10` receipts (`Exp 1–4`) |
 | ORNL SC25: Mojo competitive memory-bound vs CUDA/HIP | Evidence for Mojo-first, not CUDA-only | arXiv:2509.21039 |
-| ModCon 2026 / open-source compiler path | Roadmap honesty — not invent OSS-complete | Modular blog / Chris Lattner posts |
 
 ---
 
@@ -34,35 +33,16 @@ Upgrade the Mojo+CUDA specialist profile with **content beyond early Modular age
 
 | ID | Marker |
 |----|--------|
-| M-IMPORT-MAX-GPU | Prefer `from max.gpu.host import DeviceContext` (and `max.gpu.*`); treat bare `std.gpu` as legacy |
-| M-FIXED-WIDTH | Kernel params use `Int32`/`UInt32`/SIMD dtypes — never platform `Int` as DevicePassable |
+| M-IMPORT-MAX-GPU | Prefer `from max.gpu.host import DeviceContext` (and `max.gpu.*`); keep thread IDs on `std.gpu` |
+| M-FIXED-WIDTH | Kernel params use `Int32`/`UInt32`/SIMD/`TileTensor` — never platform `Int` as DevicePassable |
 | M-POINTER-SAFE | `Pointer` + explicit `unsafe_*`; no implicit `UnsafeAnyOrigin` |
 | M-COMPTIME | Tile lattices via `comptime` / `comptime if` / `comptime for` |
-| M-LAYOUT-TENSOR | `LayoutTensor` + layout package (MAX-bundled) before raw aspace soup |
-| M-SPAN-ASPACE | `Span[..., address_space=...]` for shared/shared-like surfaces |
+| M-LAYOUT-TENSOR | `TileTensor` / `LayoutTensor` (MAX-bundled) before raw aspace soup |
+| M-SPAN-ASPACE | `Span[..., address_space=...]` for shared surfaces |
 | M-CUDA-TWIN | CUDA/host golden before Mojo promote; KD-16 no raw Lt handles in Mojo |
-| M-SM86-NO-HOPPER | No TMA / WGMMA / sm_90-only paths on 3060 product |
-| M-GRAPH-STABLE | Capture only frozen topology; recapture on shape/inject/dumps |
-| M-AGENT-SKILLS | Install `modular/skills` for CUDA→Mojo + serve/import/debug-model |
-| M-EVIDENCE-GATE | review_id + experiment_id before structural “done” |
-| M-THREE-BOOKS | Wall ms / FLOPS ≠ Φ_E; never invent training_verified / measured_viability |
-
----
-
-## Beyond “recent Modular abilities” (net-new for profile)
-
-Content that is **not** just “skills exist”:
-
-1. **Mojo 1.0 stability surface** — which traits/types are stable (`Copyable`, `Movable`, `List`, `Span`, `Array`, …) and which GPU APIs moved into MAX.
-2. **Import / package rehome map** — concrete `std.*` → `max.*` table for kernels, benchmarks, layout.
-3. **DevicePassable rules** — fixed-width types, `Coord` passability, address-space extensibility (`SCRATCHPAD`, etc.).
-4. **Warp / MMA expansions** — `warp.match_any/all`, Apple simdgroup 8×8, SM100 FP8 MLA (portability vs product sm_86).
-5. **DeviceGraphBuilder / external PTX-SASS** — compile-time kernel params + load_function cache keys (entry + blob hash).
-6. **Serving-adjacent kernels** — grammar bitmask fused op, int8 KV, LoRALinear / StackedLinearLoRA / fused QKV (context for orch LoRA, not invent training_verified).
-7. **Agent skill ladder** — mojo-gpu-fundamentals, CUDA/Triton→Mojo translation, import-model / debug-model, serve/benchmark/eval/profile-model.
-8. **Hardware matrix honesty** — B300/Jetson Thor/DGX Spark/RDNA consumer/MI355X/M1–M5 listed upstream; **product host remains RTX 3060 sm_86 12 GiB**.
-9. **Language hygiene for agents** — `var` required, no negative index, `SIMD.length`, `InlineArray`→`Array`, `__deinit__`, lambda closures, interior origins on buffers.
-10. **Research-grade evidence** — portable Mojo vs CUDA/HIP study; do not claim universal CUDA beat.
+| M-SILICON-EXACT | No `sm_90` TMA/WGMMA on `Ms-2080` `sm_86`; no `sm_80+` ops or `vpdp*` VNNI on `dl380-gen10` `sm_75` |
+| M-LAKE-EVIDENCE | Route `review_id` + `experiment_id` to `/home/workspace/lakes/<run_id>/evidence/` (never inside Git repos) |
+| M-THREE-BOOKS | Wall ms / FLOPS ≠ $\Phi_E$; never invent `training_verified` / `measured_viability` |
 
 ---
 
@@ -70,41 +50,30 @@ Content that is **not** just “skills exist”:
 
 | Tempting claim | Why refuse |
 |----------------|------------|
-| “Mojo 1.0 = product training_verified” | Language release ≠ orch residual science |
-| “max.gpu = drop-in CUDA graphs full step” | Capture topology still product-owned; R7/fidelity bar independent |
-| “Multi-vendor means one binary wins all silicon” | MMA/async primitives differ; measure per target |
-| “std.gpu still canonical in 1.0 docs snippets” | Changelog rehome is authority for new code; dual-doc lag expected |
-| “Agent skills alone close H-TILE / fuse” | Skills help translate; goldens + wall packs still required |
+| “Mojo 1.0 = product `training_verified`” | Language release ≠ orchestrator residual science |
+| “`max.gpu` = drop-in CUDA graphs full step” | Capture topology still product-owned; fidelity bar independent |
+| “Multi-vendor means one binary wins all silicon” | MMA/async/NUMA primitives differ; measure per target (`Ms-2080` vs `dl380-gen10`) |
+| “`std.gpu.host` still canonical in legacy snippets” | Changelog rehome is authority for new code |
+| “Agent skills alone close H-TILE / fuse” | Goldens + lake receipts still required |
 
 ---
 
 ## Migration checklist (kernel code)
 
 ```text
-[ ] Imports: max.gpu.host / max.gpu.compute / max.gpu.memory / max.gpu.sync
-[ ] Layout: MAX-bundled layout / LayoutTensor; LayoutTensor.as_imm() not get_immutable()
-[ ] Types: fixed-width DevicePassable args
+[ ] Imports: max.gpu.host / max.gpu.compute / max.gpu.memory / max.gpu.sync (+ std.gpu thread ids)
+[ ] Layout: MAX-bundled layout / TileTensor / LayoutTensor.as_imm() (not get_immutable())
+[ ] Types: fixed-width DevicePassable args (Int32 / UInt32 / SIMD / TileTensor)
 [ ] Pointers: Pointer + unsafe_* only where needed
-[ ] Metaprogramming: comptime not @parameter for new code
-[ ] Target: --target-accelerator=sm_86 for product; never sm_90-only intrinsics
+[ ] Metaprogramming & functions: comptime (not @parameter) and def (not fn) for new Mojo 1.0 code
+[ ] Target: --target-accelerator=sm_86 on Ms-2080 (40-Runtime-Deps); -arch=sm_75 -march=skylake-avx512 -mno-avx512vnni + NUMA Node 1 on dl380-gen10
 [ ] Goldens: CUDA twin or host ref before promote
-[ ] Evidence: review_id + experiment_id for structural opts
-[ ] gates:  
+[ ] Evidence: /home/workspace/lakes/<run_id>/evidence/{review,experiment}/<id>/
+[ ] Verification gates: real host golden parity; zero Python on Rule 05 progress path; zero invented training_verified / measured_viability
 ```
-
----
-
-## Open frontiers
-
-1. Live dual-check: host container Mojo version string vs 1.0.0 changelog (runtime placement).
-2. Promote one product NF4/H-TILE leaf under max.gpu imports with goldens.
-3. Optional: wire modular/skills install into host CLI competence charge (not invent green).
-4. Keep CUDA twin for cuBLASLt / AdaLomo / Muon FFI until Mojo ports measured.
 
 ---
 
 ## Non-claims
 
-Research digest ≠ training_verified · ≠ measured_viability · ≠ Unsloth-beat · ≠ full residual-body graph default · ≠ energy/exergy identity from wall.
-
-**Morph gates held.**
+Research digest ≠ `training_verified` · ≠ `measured_viability` · ≠ Unsloth-beat · ≠ full residual-body graph default · ≠ energy/exergy identity from wall time.

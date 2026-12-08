@@ -1,10 +1,10 @@
 {
   "name": "mojo-cuda",
-  "description": "Mojo 1.0 + CUDA + MLIR specialty coding profile v3 for Grok Build (max.gpu, Ampere sm_86, RMSNorm GPU pilot, skill + implement/review/entry agents).",
+  "description": "Mojo 1.0 + CUDA + MLIR specialty coding profile v3 for Grok Build (Ms-2080 RTX 3060 sm_86 + dl380-gen10 RTX 2080 sm_75 NUMA Node 1, RMSNorm GPU pilot, lake-routed evidence, skill + implement/review/entry agents).",
   "category": "development",
   "source": {
     "source": "local",
-    "path": "/home/jfox/src/mojo-cuda-plugin"
+    "path": "/home/workspace/fractal-deployment/mojo-cuda-plugin"
   },
   "homepage": "https://github.com/Jadon-Fox/mojo-cuda-plugin",
   "keywords": [
@@ -14,7 +14,8 @@
     "gpu",
     "kernels",
     "max",
-    "ampere"
+    "ampere",
+    "turing"
   ],
   "author": "Jadon Fox"
 }
