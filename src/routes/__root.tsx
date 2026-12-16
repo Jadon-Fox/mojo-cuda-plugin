@@ -8,7 +8,7 @@ export const Route = createRootRoute({
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       {
-        title: "Mojo + CUDA · Grok Build Coding Profile",
+        title: "Mojo + CUDA Profile",
       },
       {
         name: "description",

@@ -1,5 +1,5 @@
 {
-  "name": "app-builder-workspace",
+  "name": "mojo-cuda-profile",
   "private": true,
   "sideEffects": false,
   "type": "module",
