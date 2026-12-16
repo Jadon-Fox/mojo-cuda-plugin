@@ -15,7 +15,8 @@ def _iter_repo_files() -> list[Path]:
     files: list[Path] = []
     for path in sorted(REPO_ROOT.rglob("*")):
         rel_parts = path.relative_to(REPO_ROOT).parts
-        if ".git" in rel_parts or "__pycache__" in rel_parts or ".pytest_cache" in rel_parts:
+        skipped = {".git", "__pycache__", ".pytest_cache", "node_modules", ".vercel", ".output", ".nitro", ".tanstack"}
+        if skipped.intersection(rel_parts):
             continue
         if path.is_file():
             files.append(path)

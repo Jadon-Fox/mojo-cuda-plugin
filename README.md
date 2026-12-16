@@ -31,6 +31,20 @@ grok plugin install /home/workspace/fractal-deployment/mojo-cuda-plugin --trust
 
 Reload plugins in-session (`r` on Plugins tab) or start a new session.
 
+## App (`app/`)
+
+A TanStack Start viewer for this plugin's own Markdown plus a saved-review log.
+It imports `skills/`, `agents/` and `plugin.json` directly, so the skill text has
+one home. Folded in from `mojo-cuda-profile` with its history
+(`git subtree add`). Design and deviations: `docs/design/ARCHITECTURE.md`.
+
+```bash
+cd app && npm ci && npm test && npx tsc --noEmit && npx vite build
+```
+
+Review findings are line-level text matches labelled `heuristic`. They are not
+measurements and not evidence of kernel behaviour.
+
 ## Skill sync on host
 
 Portable skill text is synced with `~/.grok/skills/mojo-cuda/` and vaulted in `~/.gemini/config/plugins/mojo-cuda/skill-vault/mojo-cuda/` (`PLG-VAULT-1`). Re-copy from this repository’s `skills/mojo-cuda/` when updating.
@@ -54,7 +68,7 @@ Durable review/experiment receipts route to `/home/workspace/lakes/<run_id>/evid
 ## Codename / version
 
 - Codename (workbench lineage): `grok-build-mojo-cuda`
-- Plugin version: **3.2.0**
+- Plugin version: **3.3.0**
 - Profile: **v3**
 
 ## License
