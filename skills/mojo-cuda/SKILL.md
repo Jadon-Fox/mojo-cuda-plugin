@@ -53,6 +53,19 @@ from layout import TileTensor, row_major
 from std.sys import has_accelerator
 ```
 
+## Verification status (checked 2026-12-16 against Modular docs, Context7 `/modular/modular`)
+
+- **Verified:** `from max.gpu.host import DeviceContext`; `comptime if`; kernel
+  pointers carry an origin (`MutAnyOrigin`); `mojo build --target-accelerator=sm_90`
+  exists; TMA and WGMMA are documented for Hopper/Blackwell.
+- **Contradicted by the docs:** the table above says thread/block ids come from
+  `std.gpu`. The current Modular tutorials import them from `max.gpu`
+  (`from max.gpu import block_idx, thread_idx`). Confirm against the installed
+  MAX before using `std.gpu`.
+- **Unverified (operator-measured, docs cannot confirm):** `dl380-gen10` figures
+  (power limit, NUMA binding, `-mno-avx512vnni`), `MOJO_GPU_PILOT_RMS_OK`, and the
+  `sm_75` lacks `cp.async` / BF16 MMA claim.
+
 ## GPU pilot leaf (product, not vector-add)
 
 **Product repo:** `/home/workspace/fractal-deployment/training_orchestrator`  

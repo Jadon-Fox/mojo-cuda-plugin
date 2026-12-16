@@ -1,6 +1,6 @@
 {
   "name": "mojo-cuda",
-  "version": "3.2.0",
+  "version": "3.3.0",
   "description": "Grok Build specialty: Mojo 1.0 / MAX 26.5 + CUDA + MLIR profile v3 across Ms-2080 (40-Runtime-Deps RTX 3060 sm_86 12GiB) and dl380-gen10 (2x Xeon 4110 -mno-avx512vnni + RTX 2080 TU104 sm_75 8GiB NUMA Node 1 @ PL<=215W), with lake-routed evidence.",
   "author": {
     "name": "Jadon Fox",

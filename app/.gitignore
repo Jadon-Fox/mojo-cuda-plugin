@@ -6,3 +6,8 @@ node_modules/
 
 # Dependency and cache dirs (cleanup audit 2026-10-27)
 __pycache__/
+.output/
+.nitro/
+.vercel/
+.tanstack/
+dist/
