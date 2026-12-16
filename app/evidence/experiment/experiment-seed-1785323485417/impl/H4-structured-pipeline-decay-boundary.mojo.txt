@@ -1,0 +1,44 @@
+# Experimental: typed pipeline edges; pointer decay only at leaves
+# Hypothesis H4: preserve MLIR-friendly structure above memops
+@fieldwise_init
+struct KernelConfig:
+    var m: Int
+    var n: Int
+    var k: Int
+    var tile_m: Int
+    var tile_n: Int
+    var tile_k: Int
+
+@fieldwise_init
+struct TileView:
+    var row0: Int
+    var col0: Int
+    var rows: Int
+    var cols: Int
+
+struct InputTilePipeline:
+    fn load_tile(self, cfg: KernelConfig, tk: Int) -> TileView:
+        return TileView(0, tk * cfg.tile_k, cfg.tile_m, cfg.tile_k)
+
+    fn wait(self):
+        pass
+
+struct ComputeEngine:
+    fn mma(self, tile: TileView):
+        _ = tile
+
+struct OutputTilePipeline:
+    fn store_leaf(self, C: UnsafePointer[Float32], idx: Int, v: Float32):
+        # sole pointer decay edge
+        C[idx] = v
+
+fn structured_gemm_decay(cfg: KernelConfig, C: UnsafePointer[Float32]):
+    var inputs = InputTilePipeline()
+    var compute = ComputeEngine()
+    var outputs = OutputTilePipeline()
+    var k_tiles = (cfg.k + cfg.tile_k - 1) // cfg.tile_k
+    for tk in range(k_tiles):
+        var tile = inputs.load_tile(cfg, tk)
+        inputs.wait()
+        compute.mma(tile)
+    outputs.store_leaf(C, 0, 0.0)

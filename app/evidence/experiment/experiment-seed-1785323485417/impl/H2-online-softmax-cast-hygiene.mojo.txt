@@ -1,0 +1,28 @@
+# Experimental: online softmax with fp32 acc + documented numerics
+# Hypothesis H2: remove precision drift chain
+from gpu import thread_idx, block_idx, block_dim
+from memory import UnsafePointer
+import math
+
+# Inputs: fp32  |  Accumulate: fp32  |  Output: fp32
+# No silent bf16/tf32 on the reduction path.
+
+fn online_softmax_row_fp32(
+    x: UnsafePointer[Float32],
+    y: UnsafePointer[Float32],
+    rows: Int,
+    cols: Int,
+):
+    var row = block_idx.x * block_dim.x + thread_idx.x
+    if row >= rows:
+        return
+    var base = row * cols
+    var m: Float32 = -3.4e38
+    var s: Float32 = 0.0
+    for j in range(cols):
+        var v: Float32 = x[base + j]
+        var m_new: Float32 = max(m, v)
+        s = s * math.exp(m - m_new) + math.exp(v - m_new)
+        m = m_new
+    for j in range(cols):
+        y[base + j] = math.exp(x[base + j] - m) / s
