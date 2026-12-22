@@ -7,7 +7,7 @@ description: >
   hypothesis experiments, AI-visible structural pattern review, memory layout /
   tiling, softmax / matmul / attention / RMSNorm / CSR poset ops, CUDA→Mojo
   translation, or heterogeneous NUMA + GPU execution across Ms-2080 (RTX 3060
-  sm_86) and dl380-gen10 (2x Xeon 4110 + RTX 2080 sm_75). Triggers on "mojo",
+  sm_86) and dl380-gen10 (2x Xeon Gold 6240 avx512_vnni + RTX 2080 sm_75). Triggers on "mojo",
   "cuda", "gpu kernel", "mlir", "shared memory", "tensor core", "mma", "warp",
   "fusion", "bufferize", "evidence", "hypothesis", "active review", "max.gpu",
   "sm_86", "sm_75", "dl380-gen10", "gpu pilot".
@@ -28,7 +28,7 @@ Supersedes the v2 paste. v2 altitude / evidence / pattern law still holds.
 | Substrate | Compute / Host Envelope | GPU / Compiler / Memory Boundary |
 |---|---|---|
 | **`Ms-2080`** (Containerized Mojo/MAX + CUDA) | LXD container **`40-Runtime-Deps`** (`pixi` modular env, Mojo **1.0** / MAX **26.5**, container `/usr/bin/nvcc`). | **`NVIDIA GeForce RTX 3060`** (`GA106`, Ampere **`sm_86`**, **`12 GiB`** VRAM hard boundary). `--target-accelerator=sm_86`; no Hopper `sm_90` TMA/WGMMA. |
-| **`dl380-gen10`** (`172.30.0.5`, Ubuntu `26.04.1` bare-metal) | **`2x Intel Xeon Silver 4110`** (`16C/32T` @ `2.10 GHz`, `2` NUMA nodes, **`123.29 GiB`** ECC DDR4). Mandatory CPU ISA flags: **`-march=skylake-avx512 -mno-avx512vnni`** (`0` `vpdp*` VNNI ops verified via `objdump -d`). **`2x 500W` redundant PSUs:** `<= 425 W` steady / `<= 450 W` peak. | Bare-metal **`NVIDIA GeForce RTX 2080 TU104`** (Turing **`sm_75`**, `46` SMs, **`8 GiB`** GDDR6 on **NUMA Node 1** PCIe **`0000:86:00.0`**). Bind host workers/DMA via **`numactl --cpunodebind=1 --membind=1`** + `cudaHostRegister`; enforce **`PL <= 215.0 W`** and **`lgc 300..1920 MHz`**; no `sm_80+` `cp.async` / BF16 MMA claims. |
+| **`dl380-gen10`** (`172.30.0.5`, Ubuntu `26.04.1` bare-metal) | **`2x Intel Xeon Gold 6240`** (`36C/72T` @ `2.60 GHz`, Cascade Lake, `2` NUMA nodes: Node 0 `0-17,36-53`, Node 1 `18-35,54-71`, **`72/72` `avx512_vnni`**, **`123.29 GiB`** ECC DDR4). Native `dl380` builds use `-march=cascadelake` (`avx512_vnni`); restrict `-march=skylake-avx512 -mno-avx512vnni` (or runtime CPUID dispatch) to **cross-host binaries shared with `Ms-2080`**. **`1,600 W` (`2x 800 W`) redundant PSUs** (host watts: `/sys/class/hwmon/hwmon1/power1_average` uW). | Bare-metal **`NVIDIA GeForce RTX 2080 TU104`** (Turing **`sm_75`**, `46` SMs, **`8 GiB`** GDDR6 on **NUMA Node 1** PCIe **`0000:86:00.0`**). Bind host workers/DMA via **`numactl --cpunodebind=1 --membind=1`** + `cudaHostRegister` and pin 1:1 to physical `core_id`s (Node 1 first); enforce **`PL <= 215.0 W`** and **`lgc 300..1920 MHz`**; **NEVER** run `gpu-unlock` on `TU104` (`SEC2 error=-110` BAR0 hang; stock `sm_75` `INT8->INT32 wmma` is uncapped); no `sm_80+` `cp.async` / BF16 MMA claims. |
 
 ## Mojo 1.0 / MAX 26.5 law (new kernels)
 
@@ -40,7 +40,7 @@ Supersedes the v2 paste. v2 altitude / evidence / pattern law still holds.
 | `Pointer` + explicit `unsafe_*` | Silent `UnsafeAnyOrigin` widen / default `UnsafePointer` |
 | `comptime` / `comptime if` / `comptime for` tiles | New `@parameter` as primary |
 | `layout` (`TileTensor` / `LayoutTensor.as_imm()`) | `get_immutable()` long-term |
-| `--target-accelerator=sm_86` on `Ms-2080` 3060; `-arch=sm_75` + `-mno-avx512vnni` on `dl380-gen10` 2080 | Hopper TMA/WGMMA on `sm_86`, Ampere `sm_80+` ops on `sm_75`, or `vpdp*` VNNI on Xeon 4110 |
+| `--target-accelerator=sm_86` on `Ms-2080` 3060; `-arch=sm_75` + `-march=cascadelake` on native `dl380-gen10` (`-mno-avx512vnni` only for cross-host `Ms-2080` binaries) | Hopper TMA/WGMMA on `sm_86`, Ampere `sm_80+` ops or `gpu-unlock` on `sm_75`, or unguarded `avx512_vnni` on `Ms-2080` |
 | CUDA twin golden before promote | Workbench vector-add as orchestrator progress |
 
 Canonical host launch (Modular 1.0):
@@ -62,9 +62,7 @@ from std.sys import has_accelerator
   `std.gpu`. The current Modular tutorials import them from `max.gpu`
   (`from max.gpu import block_idx, thread_idx`). Confirm against the installed
   MAX before using `std.gpu`.
-- **Unverified (operator-measured, docs cannot confirm):** `dl380-gen10` figures
-  (power limit, NUMA binding, `-mno-avx512vnni`), `MOJO_GPU_PILOT_RMS_OK`, and the
-  `sm_75` lacks `cp.async` / BF16 MMA claim.
+- **Verified on live hardware (`2026-12-21`):** `dl380-gen10` runs `2x Xeon Gold 6240` (`36C/72T`, `72/72` `avx512_vnni` threads, `1,600 W` `2x 800 W` PSUs) + `RTX 2080 sm_75` (`PL<=215W`, NUMA Node 1); `GLINT` sub-byte planes must pack `>= 16 B/warp` (`32 B` GDDR6 sector coalescing law) with 2-threshold KKT residency and score drift against unquantized `BF16` tie-aware baselines (`references/colab-bf16-offload.md`).
 
 ## GPU pilot leaf (product, not vector-add)
 
@@ -102,7 +100,7 @@ Not `measured_viability`. Not Unsloth-beat. Not residual-body graph.
 - Dialect impedance (early pointer decay)
 - Ghost alias surfaces
 - **Import lag** (`std.gpu.host` / `UnsafePointer` / `@parameter` in new leafs)
-- **Silicon / ISA leakage** (Hopper TMA/WGMMA on `sm_86`, Ampere `sm_80+` ops on `sm_75`, or `AVX-512 VNNI` `vpdp*` on `dl380-gen10` Xeon 4110)
+- **Silicon / ISA leakage** (Hopper TMA/WGMMA on `sm_86`, Ampere `sm_80+` ops or `gpu-unlock` on `sm_75`, `<16 B/warp` sub-byte GDDR6 sector waste, or unguarded `AVX-512 VNNI` on `Ms-2080`)
 
 ## System design altitudes
 
@@ -112,7 +110,7 @@ Not `measured_viability`. Not Unsloth-beat. Not residual-body graph.
 | L1 Graph schedule | fusion, live ranges, multi-stream / CUDA MPS deterministic worker merge |
 | L2 High MLIR / max.gpu | linalg/tensor/affine, layouts, DeviceContext |
 | L3 GPU/NVVM/LLVM | launch, aspace, MMA, PTX/SASS |
-| L4 Silicon | `Ms-2080` `sm_86` `12 GiB` (`40-Runtime-Deps`) · `dl380-gen10` `sm_75` `8 GiB` NUMA Node 1 (`PL<=215W`, `lgc 300..1920 MHz`, `<=425W/450W` PSU) |
+| L4 Silicon | `Ms-2080` `sm_86` `12 GiB` (`40-Runtime-Deps`) · `dl380-gen10` `2x Xeon Gold 6240` (`72T avx512_vnni`, `1,600 W` PSUs) + `sm_75` `8 GiB` NUMA Node 1 (`PL<=215W`, `lgc 300..1920 MHz`) |
 
 **Progressive lowering:** tile/fuse before bufferize; layout is API; side effects honest.
 
@@ -146,7 +144,8 @@ Never claim a structural optimization is done without a real lake evidence point
 - `references/system-prompt.md` — full agent system prompt (v3)
 - `references/kernel-patterns.md` — patterns & anti-patterns (incl. `max.gpu`)
 - `references/mlir-evidence.md` — lake-routed evidence + hypothesis protocol
-- `references/host-runtime.md` — verified dual-substrate runtime specs (`Ms-2080 sm_86` & `dl380-gen10 sm_75`)
+- `references/host-runtime.md` — verified dual-substrate runtime specs (`Ms-2080 sm_86` & `dl380-gen10` `2x Xeon Gold 6240` + `sm_75`)
+- `references/colab-bf16-offload.md` — `$0.00`-GCP Colab Pro+ (`L4`/`A100`) unquantized `BF16` offload & dual zero-session teardown runbook
 - `references/MOJO_CUDA_SPECIALIST_V3_HOST.md` — host paste SSOT
 - `references/MOJO-1-0-MAX-26-5-PROFILE-RESEARCH.md`
 - `references/AMPERE-SM86-MOJO-1-0-IMPORT-MIGRATION.md`

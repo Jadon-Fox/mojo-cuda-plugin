@@ -22,16 +22,16 @@ Match your target host strictly. Never extrapolate occupancy, ISA intrinsics, NU
 
 | Field | Verified Fact (Doc 14 Live Receipts `Exp 1–4`) |
 |-------|-----------------------------------------------|
-| Host / OS | **`dl380-gen10`** (`172.30.0.5`, Ubuntu **`26.04.1`** LTS bare-metal) |
-| CPU & Memory | **`2x Intel Xeon Silver 4110`** @ `2.10 GHz` (`16C/32T`, **`2` NUMA nodes**, **`123.29 GiB`** ECC DDR4) |
-| Mandatory CPU ISA | **`-march=skylake-avx512 -mno-avx512vnni`** — **`0` `vpdp*` VNNI ops** required (verify via `objdump -d`) |
+| Host / OS | **`dl380-gen10`** (`172.30.0.5`, iLO 5 `172.30.0.4` `v3.23`, Ubuntu **`26.04.1`** LTS bare-metal) |
+| CPU & Memory | **`2x Intel Xeon Gold 6240`** @ `2.60 GHz` (`36C/72T`, Cascade Lake, **`2` NUMA nodes**: Node 0 `0-17,36-53`, Node 1 `18-35,54-71`, **`72/72` `avx512_vnni`**, **`123.29 GiB`** ECC DDR4) |
+| CPU ISA Rule | Native `dl380-gen10` builds use **`-march=cascadelake`** (`avx512_vnni`, `1,150 GMAC/s`); restrict **`-march=skylake-avx512 -mno-avx512vnni`** (or runtime CPUID dispatch) strictly to **cross-host binaries shared with `Ms-2080`** |
 | GPU & PCIe Bus | Bare-metal **`NVIDIA GeForce RTX 2080 TU104`** (Turing **`sm_75`**, `46` SMs, **`8 GiB`** GDDR6 on **NUMA Node 1**, PCIe **`0000:86:00.0`**) |
-| NUMA & DMA Affinity | **`numactl --cpunodebind=1 --membind=1`** (or `SYS_mbind:MPOL_BIND` Node 1) + `cudaHostRegister` pinned DMA (`7.8708 GB/s` H2D, `8.4030 GB/s` D2H, `-45.7%` `4 KiB` D2H `p99` vs Node 0) |
-| GPU Power & Clocks | **`PL <= 215.0 W`** · locked graphics clock **`lgc 300..1920 MHz`** (`hw_power_brake_or_thermal_slowdown == false`) |
-| Server PSU Envelope | **`2x 500W` (`1+1` redundant) HPE PSUs:** **`<= 425 W` steady** (`85%`) / **`<= 450 W` peak** (`90%`), `Fully Redundant` required (`K=8` verified at `360.0 W` peak) |
-| Multi-Worker Concurrency | Mode A (NUMA Multi-Stream) & Mode B (OS child processes + CUDA MPS with deterministic `worker_id` merge and `try/finally` clean MPS teardown) |
+| NUMA & Core Affinity | **`numactl --cpunodebind=1 --membind=1`** + `cudaHostRegister` pinned DMA (`7.8708 GB/s` H2D, `8.4030 GB/s` D2H) + 1:1 physical `core_id` pinning via `/sys/devices/system/cpu/cpu*/topology/core_id` (Node 1 first) |
+| GPU Power & Clocks | **`PL <= 215.0 W`** · locked graphics clock **`lgc 300..1920 MHz`** · **NEVER** apply `gpu-unlock` on `TU104` (`SEC2 error=-110` BAR0 hang; stock `sm_75` `INT8->INT32 wmma` is uncapped) |
+| Server PSU Envelope | **`1,600 W` (`2x 800 W` redundant) HPE PSUs** (`~115 W` idle, `~237 W` typical load; host telemetry `/sys/class/hwmon/hwmon1/power1_average` in uW) |
+| Multi-Worker & Coalescing | Mode A (NUMA Multi-Stream) & Mode B (OS child processes + CUDA MPS); pack sub-byte `GLINT` planes `>= 16 B/warp` (`32 B` GDDR6 sector law) with 2-threshold KKT residency |
 | Lake evidence route | `/home/workspace/lakes/<run_id>/evidence/{review,experiment}/<id>/` |
-| Architectural boundaries | No `sm_80+` (`cp.async`, BF16 MMA) or `sm_90` (TMA/WGMMA) ops on `sm_75`; `TU104` Tensor Cores support `FP16-acc16` / `FP16-acc32` |
+| Architectural boundaries | No `sm_80+` (`cp.async`, BF16 MMA) or `sm_90` (TMA/WGMMA) ops on `sm_75`; offload `>8–12 GiB` unquantized `BF16` probes via `references/colab-bf16-offload.md` |
 
 ## Standing Non-Equivalence Guards
 
